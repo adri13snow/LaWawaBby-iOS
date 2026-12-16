@@ -20,6 +20,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Los WAV/FLAC de assets/music (cientos de MB) se incrustarían en el ejecutable de iOS.
+      # Se pasan a M4A (AAC 256 kbps) solo aquí, en el Mac de GitHub; el repositorio no cambia.
+      # Tiene que ir ANTES de configurar: CMake lee assets/music al configurar.
+      - name: Comprimir la música (WAV a M4A)
+        run: |
+          [ -d assets/music ] || { echo "no hay assets/music"; exit 0; }
+          shopt -s nullglob nocaseglob
+          cd assets/music
+          for f in *.wav *.wave *.flac; do
+            out="${f%.*}.m4a"
+            echo "convirtiendo: $f -> $out"
+            afconvert -f m4af -d aac -b 256000 "$f" "$out"
+            rm -- "$f"
+          done
+          ls -lh
+
       # Qt para iOS necesita ADEMÁS el Qt de escritorio (moc, rcc, qsb...) como "host".
       - name: Qt host (macOS)
         uses: jurplel/install-qt-action@v4
