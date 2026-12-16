@@ -43,6 +43,7 @@ jobs:
           version: ${{ env.QT_VERSION }}
           host: mac
           target: desktop
+          modules: qtshadertools   # herramienta qsb (compila shaders/radial.frag)
           cache: true
 
       - name: Qt iOS
@@ -51,7 +52,7 @@ jobs:
           version: ${{ env.QT_VERSION }}
           host: mac
           target: ios
-          modules: qtmultimedia
+          modules: qtmultimedia qtshadertools   # CMakeLists.txt pide Qt6ShaderTools
           cache: true
 
       - name: Localizar Qt
