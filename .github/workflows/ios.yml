@@ -1,0 +1,83 @@
+# Compila LaWawaBby para iPhone en un Mac de GitHub y deja un .ipa SIN FIRMAR para descargar.
+# El .ipa se firma después con tu Apple ID desde Windows/Mac con Sideloadly (ver ios/README.md).
+name: iOS build
+
+on:
+  workflow_dispatch:        # botón "Run workflow" en la pestaña Actions
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  QT_VERSION: "6.8.*"       # LTS. Mínimo del proyecto: 6.5
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Qt para iOS necesita ADEMÁS el Qt de escritorio (moc, rcc, qsb...) como "host".
+      - name: Qt host (macOS)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          cache: true
+
+      - name: Qt iOS
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: ios
+          modules: qtmultimedia
+          cache: true
+
+      - name: Localizar Qt
+        run: |
+          QT_HOST="$(find "$RUNNER_WORKSPACE" -maxdepth 4 -type d -path '*/Qt/6.*/macos' | head -1)"
+          QT_IOS="$(find "$RUNNER_WORKSPACE" -maxdepth 4 -type d -path '*/Qt/6.*/ios' | head -1)"
+          echo "QT_HOST=$QT_HOST" >> "$GITHUB_ENV"
+          echo "QT_IOS=$QT_IOS" >> "$GITHUB_ENV"
+          echo "host: $QT_HOST"; echo "ios:  $QT_IOS"
+          test -x "$QT_IOS/bin/qt-cmake"
+          xcodebuild -version
+
+      - name: Configurar (CMake -> proyecto Xcode)
+        run: |
+          "$QT_IOS/bin/qt-cmake" -G Xcode -S . -B build-ios \
+            -DQT_HOST_PATH="$QT_HOST" \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY=""
+
+      - name: Compilar
+        run: |
+          xcodebuild -project build-ios/LaWawaBby.xcodeproj \
+            -scheme LaWawaBby \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Empaquetar .ipa sin firmar
+        run: |
+          APP="$(find build-ios -type d -name 'LaWawaBby.app' -path '*iphoneos*' | head -1)"
+          echo "app: $APP"
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry LaWawaBby-unsigned.ipa Payload
+          ls -lh LaWawaBby-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaWawaBby-unsigned-ipa
+          path: LaWawaBby-unsigned.ipa
+          if-no-files-found: error
