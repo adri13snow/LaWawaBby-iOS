@@ -165,6 +165,13 @@ if(IOS)
     set_source_files_properties(${ND_ASSETS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
     target_link_libraries(LaWawaBby PRIVATE "-framework AVFoundation" "-framework UIKit")
+
+    # Qt 6.8 enlaza por defecto el backend FFmpeg de Multimedia. En iOS (Qt estático) ese plugin
+    # no trae las bibliotecas libav*/libsw*, y el enlazado falla con cientos de símbolos "av_*".
+    # Se excluye FFmpeg y se queda el backend nativo de Apple (AVFoundation), que ya se enlaza
+    # por defecto y cubre QAudioDecoder, QAudioSink y QMediaDevices, que es lo que usa la app.
+    # Limitación: AVFoundation no decodifica OGG (WAV, FLAC, MP3, M4A y AAC sí).
+    qt_import_plugins(LaWawaBby EXCLUDE Qt6::QFFmpegMediaPlugin)
     set_target_properties(LaWawaBby PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in"
         QT_IOS_LAUNCH_SCREEN "${CMAKE_CURRENT_SOURCE_DIR}/ios/LaunchScreen.storyboard"
